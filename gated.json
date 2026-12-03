@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Opt-in automerged minor updates with advisory changelog review and human escalation workflows. Install all three caller workflows before adopting.",
+  "description": "Opt-in automerged minor updates gated by the required renovate/changelog-review status. Configure branch protection and install the review and escalation workflows before adopting.",
   "extends": ["github>workos/renovate-config"],
   "packageRules": [
     {

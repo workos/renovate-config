@@ -3,6 +3,10 @@ name: Escalate Renovate blockers
 on:
   workflow_call:
     inputs:
+      renovate-bot-logins:
+        description: "JSON array of allowed Renovate PR authors; use the same list in changelog review"
+        type: string
+        default: '["renovate[bot]", "workos-renovate-lockfile[bot]"]'
       slack-enabled:
         description: "Send a Slack webhook notification after labeling the PR"
         type: boolean
@@ -29,11 +33,17 @@ jobs:
         id: pr
         env:
           GH_TOKEN: ${{ github.token }}
+          RENOVATE_BOT_LOGINS: ${{ inputs.renovate-bot-logins }}
           PR: ${{ github.event.issue.number }}
         run: |
           set -euo pipefail
           author=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.user.login')
-          if [ "$author" != 'renovate[bot]' ]; then
+          is_renovate=$(jq -er --arg author "$author" '
+            if type == "array" and length > 0 and all(.[]; type == "string" and length > 0)
+            then (index($author) != null) | tostring
+            else error("Expected a non-empty JSON array of bot logins")
+            end' <<< "$RENOVATE_BOT_LOGINS")
+          if [ "$is_renovate" = false ]; then
             echo "Not a Renovate PR — skipping."
             exit 0
           fi
