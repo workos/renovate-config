@@ -21,6 +21,8 @@ jobs:
 
       - run: python3 -m unittest discover -s verify-action-pins -t verify-action-pins
 
+      - run: python3 .github/workflows/test_renovate_review.py
+
       - run: python3 verify-action-pins/verify_action_pins.py .github
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -55,4 +57,4 @@ jobs:
 
       # Pinned to the same Renovate version the self-hosted workflow runs, so a
       # preset that validates here cannot fail at runtime on a version skew.
-      - run: npx --yes --package renovate@44.238.2 renovate-config-validator --strict default.json public.json
+      - run: npx --yes --package renovate@44.238.2 renovate-config-validator --strict default.json public.json gated.json

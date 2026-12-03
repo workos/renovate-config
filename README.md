@@ -98,23 +98,7 @@ You can also override anything from either preset locally — `extends` is merge
 
 For most repos, extending a preset is sufficient — Renovate will open and merge eligible PRs directly once CI passes.
 
-Repos that use Aviator as their merge queue require an additional step, because Aviator enforces a minimum approval count before queuing a PR. For those repos, add a small workflow that calls the shared auto-approve workflow hosted here. Create `.github/workflows/renovate-auto-approve.yml` in your repo:
-
-```yaml
-name: Auto-approve Renovate PRs
-
-on:
-  pull_request:
-    types: [opened, labeled]
-
-jobs:
-  auto-approve:
-    uses: workos/renovate-config/.github/workflows/auto-approve-renovate.yml@main
-    permissions:
-      pull-requests: write
-```
-
-This workflow approves any PR opened by `renovate[bot]` that carries the `renovate/patch` or `renovate/minor` label, satisfying Aviator's approval precondition. Aviator then queues the PR once CI passes.
+If branch protection or Aviator requires approvals, keep using human reviews or an existing, reviewed repo-local approval workflow that recognizes your Renovate bot. Do not lower approval requirements. The shared [auto-approve workflow (#24)](https://github.com/workos/renovate-config/pull/24) is separate and is not a prerequisite or a substitute for changelog review.
 
 ## Verifying action pins
 
@@ -195,6 +179,60 @@ The default preset disables minor (and major) updates for software dependencies.
 ```
 
 The `addLabels: ["renovate/minor"]` is required — without it the auto-approve workflow's label check will never match and PRs will sit without approval.
+
+## Gated minor updates
+
+Use `github>workos/renovate-config:gated` **only after installing the two callers below and making `renovate/changelog-review` a required status check on every target branch**. This opt-in preset enables automerged software minor updates, grouped per dependency and labeled `renovate/minor`; it inherits the default age and schedule protections. The preset cannot configure GitHub branch protection for you.
+
+Pin each reusable workflow to a reviewed full SHA. Run the review caller for all PRs, not just PRs with a specific label: branch protection requires the status on every head.
+
+```yaml
+# .github/workflows/renovate-changelog-review.yml
+name: Review Renovate changelogs
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+jobs:
+  review:
+    permissions:
+      pull-requests: write
+      statuses: write
+    uses: workos/renovate-config/.github/workflows/renovate-changelog-review.yml@<sha>
+    with:
+      review-context: "Inspect this repository's CSS imports, cascade layers, and component usages."
+    secrets:
+      DEVIN_API_TOKEN: ${{ secrets.DEVIN_API_TOKEN }}
+      DEVIN_ORG_ID: ${{ secrets.DEVIN_ORG_ID }}
+```
+
+```yaml
+# .github/workflows/renovate-needs-human.yml
+name: Escalate Renovate blockers
+on:
+  issue_comment:
+    types: [created]
+jobs:
+  escalate:
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    uses: workos/renovate-config/.github/workflows/renovate-needs-human.yml@<sha>
+    with:
+      slack-enabled: true
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_DEPENDENCY_MANAGEMENT_WEBHOOK_URL }}
+```
+
+Omit the Slack input and secret to label blockers without sending Slack. Configure Devin access to the consuming repository; `DEVIN_API_TOKEN` and `DEVIN_ORG_ID` are caller-provided secrets for the Devin v3 organization sessions API. Optional `review-context` replaces monorepo-specific assumptions with the repository's own architecture and testing guidance.
+
+Both callers recognize `renovate[bot]` (Mend) and `workos-renovate-lockfile[bot]` (self-hosted) by default. To customize the list, pass the same JSON-array string through `renovate-bot-logins` in both callers. Keep the list in sync with the bots that actually open dependency PRs.
+
+Require the commit status `renovate/changelog-review`, selecting GitHub Actions as its source when GitHub offers it; do not require the reusable workflow's job name instead. Configure Renovate and any queue to honor the required check, and do not grant those actors a bypass of branch protection. If a queue requires this status on a synthetic merge commit rather than the PR head, do not enable this preset until that queue enforces the head verdict as well and satisfies its own required-check protocol.
+
+The status is pending on each new Renovate PR head (including patches) until Devin completes. It succeeds only for an explicit clear verdict for that commit; blockers, incomplete or invalid results, and API errors fail. A missing status or cancelled/timed-out review remains non-passing. Non-Renovate PRs normally get an immediate pass. Before enabling minors, verify on the actual merge path that green CI alone cannot merge a pending or blocked update, a cleared update can proceed, and a new head requires its own verdict. A comment, green job on the base branch, or approval alone is not a pass.
+
+For a high-confidence blocker, Devin also starts its PR comment with `<!-- renovate-needs-human -->`. Escalation accepts that marker only from `devin-ai-integration[bot]` on a recognized Renovate PR, adds `renovate/blocked`, disables GitHub auto-merge, and removes `aviator/merge` when present. The label is an escalation aid, not the merge gate. Removing it does not clear the required status; fix or replace the proposed update and obtain a passing review. Keep the existing human approval requirement independently of this status.
 
 ## Prerequisites
 
