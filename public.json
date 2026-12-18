@@ -27,11 +27,20 @@
       "enabled": true
     },
     {
+      "matchManagers": ["!github-actions"],
       "matchUpdateTypes": [
         "major"
       ],
+      "enabled": true,
       "automerge": false,
       "addLabels": ["renovate/major"]
+    },
+    {
+      "description": "Keep private Docker registries excluded from the major updates enabled above.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["/^dhi\\.io//", "/^ghcr\\.io/workos//"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     },
     {
       "matchUpdateTypes": [
